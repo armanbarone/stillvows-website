@@ -23,7 +23,7 @@ function testEmail(message: EmailMessage, testMode?: boolean): EmailMessage {
 
 function paymentNote(slot: Slot) {
   const r = slot.reservation!, payment = bookingPaymentSummary(r);
-  if (!r.paymentPlan) return christmasNote("Your payment", p(`${money(payment.paid)} paid, including tax. Your session is paid in full.`));
+  if (!r.paymentPlan) return christmasNote("Your payment", p(`${money(payment.paid)} paid, including tax. Your session is paid in full. Nothing remains owing for this order.`));
   const due = payment.balance ? `Remaining balance: ${money(payment.balance)}, due ${balanceDeadline(slot.date, slot.time)}.` : "Paid in full. Nothing remains owing.";
   return christmasNote("All the little details, together", `<p style="margin:0 0 7px">Full order total: <strong>${esc(money(payment.total))}</strong> including tax<br>Paid so far: <strong>${esc(money(payment.paid))}</strong></p>${p(due)}${payment.balance ? p(awaitingSchedule(slot) ? "Your deposit is credited in full. I’ll have your balance invoice ready once we’ve agreed on your appointment." : "Your deposit is credited in full. You can pay through your balance invoice or settle up at the studio before we begin.") : ""}${r.paymentPlan.balanceInvoiceUrl ? `<p style="margin:0"><a href="${esc(r.paymentPlan.balanceInvoiceUrl)}" style="color:#8a2932">${payment.balance ? "View your balance invoice" : "View your balance receipt"}</a></p>` : ""}`);
 }
@@ -34,12 +34,12 @@ export function bookingEmails(slot: Slot, { preview = false }: EmailOptions = {}
   const pending = awaitingSchedule(slot), first = firstName(slot);
   const when = pending ? `Date and time to be arranged · ${FLEXIBLE_SESSION_WINDOW}` : appointment(slot);
   const confirmation = link(slot, "confirmation", preview), questionnaire = link(slot, "questionnaire", preview);
-  const paymentText = bookingPaymentText(r, slot.date, slot.time);
+  const paymentText = bookingPaymentText(r, slot.date, slot.time) + (r.paymentPlan ? "" : ". Paid in full, including tax. Nothing remains owing for this order.");
   const imageCount = pkg.minutes === 60 ? `at least ${pkg.images}` : String(pkg.images);
   const album = r.albums ? `${r.albums} printed album${r.albums > 1 ? "s" : ""}, with 10 pages and 20 photographs each. Hand delivery across Greater Vancouver through Surrey is arranged after your selections. Delivery before Christmas is not guaranteed.` : "No printed albums added.";
   const details = `${when}\n${cfg.studioAddress}, ${cfg.postalCode}\n${cfg.arrivalNotes}\n${pkg.minutes} minutes · ${imageCount} edited digital photographs · ${pkg.sets} Christmas sets · Santa included\n${album}\n${paymentText} · ${r.id}${r.paymentPlan?.balanceInvoiceUrl ? `\nBalance invoice: ${r.paymentPlan.balanceInvoiceUrl}` : ""}`;
   const introduction = "Thank you for inviting me to be a little part of your family’s Christmas. I’m looking forward to the small, lovely things: a first hello to Santa, a giggle between cuddles, and a photograph you’ll bring out for years.";
-  const scheduling = pending ? `Your ${r.paymentPlan ? "$50 deposit has" : "payment has"} arrived, and your family session is reserved. I’ll be in touch personally to find your Christmas date during ${FLEXIBLE_SESSION_WINDOW}. Your appointment time is not assigned yet — we’ll agree on it together.` : `Your ${r.paymentPlan ? "$50 deposit has" : "payment has"} arrived, and your Christmas visit is confirmed for ${when}. I can’t wait to welcome you.`;
+  const scheduling = pending ? `Your ${r.paymentPlan ? "$50 deposit has" : "payment has"} arrived, and your family session is reserved. I’ll be in touch personally to find your Christmas date during ${FLEXIBLE_SESSION_WINDOW}. Your appointment time is not assigned yet — we’ll agree on it together.` : `Your ${r.paymentPlan ? "$50 deposit has" : "full payment has"} arrived, and your Christmas visit is confirmed for ${when}. I can’t wait to welcome you.`;
   const nextStep = "A separate email with your family questionnaire follows this one. It’s a chance to tell me who’s coming, what makes your little ones smile, and how they feel about Santa.";
   const delivery = `Your gallery includes ${imageCount} edited digital photographs, ready to download, print and share, within ${slot.date >= "2026-12-18" ? "48 hours. Sessions from December 18 onward have a 48-hour turnaround" : "five days"}. RAW files are not included.`;
   const guide = [

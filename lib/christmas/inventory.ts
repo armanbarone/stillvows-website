@@ -1,6 +1,6 @@
 import type { PackageId } from "./catalog";
 import { createHash } from "node:crypto";
-import { isSeasonDate, scheduledTime, dayHours, RESERVATION_LIMIT, OWNER_RESERVED_SESSIONS, type PublicSlot, type RecentBooking } from "./catalog.ts";
+import { isSeasonDate, scheduledTime, dayHours, isOfferedSlot, offeredSlots, RESERVATION_LIMIT, OWNER_RESERVED_SESSIONS, type PublicSlot, type RecentBooking } from "./catalog.ts";
 import type { FamilyQuestionnaire } from "./questionnaire-schema";
 import type { DepositPlan } from "./payment-plan";
 import type { ChristmasMetaAttribution } from "./meta";
@@ -20,6 +20,7 @@ export interface Reservation {
   packageSnapshot?: { name: string; minutes: number; images: number; sets: number; santa: boolean };
   sessionId?: string; invoiceId?: string; invoiceUrl?: string; paidCents?: number; paymentIntent?: string; emailsSent?: boolean;
   paymentPlan?: DepositPlan;
+  offerVersion?: string;
   metaAttribution?: ChristmasMetaAttribution; metaPurchaseQueuedAt?: number;
   welcomeSentAt?: number; questionnaireSentAt?: number; studioSentAt?: number;
   scheduleEmailKey?: string; scheduleVersion?: number;
@@ -60,7 +61,7 @@ export function appointmentFits(rows: Slot[], id: string, date: string, time: st
   const candidate = { date, time, reservation };
   const [hour, minute] = time.split(":").map(Number);
   if (!validSlot(date, time) || hour * 60 + minute + allocatedMinutes(reservation) > dayHours(date)[1] * 60) return false;
-  return !rows.some(s => s.id !== id && (s.reservation || s.manuallyBlocked || s.manuallySoldOut) && overlaps(s, candidate));
+  return !rows.some(s => s.id !== id && ((s.reservation && !s.reservation.ownerPaymentCheck) || s.manuallyBlocked || s.manuallySoldOut) && overlaps(s, candidate));
 }
 export function overlaps(a: Pick<Slot, "date" | "time" | "reservation">, b: Pick<Slot, "date" | "time" | "reservation">) {
   const minutes = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
@@ -84,13 +85,31 @@ export async function claimSlot(store: InventoryStore, id: string, booking: Rese
 
 export function recalculateReservationBlocks(rows: Slot[]) {
   for (const s of rows) if (s.reservationBlocked) {
-    s.published = !s.manuallyBlocked && validSlot(s.date, s.time);
+    s.published = !s.manuallyBlocked && isOfferedSlot(s.date, s.time);
     delete s.reservationBlocked;
   }
-  for (const reserved of rows.filter(s => s.reservation)) for (const s of rows) {
+  for (const reserved of rows.filter(s => s.reservation && !s.reservation.ownerPaymentCheck)) for (const s of rows) {
     if (s.id !== reserved.id && !s.reservation && s.published && overlaps(s, reserved)) { s.published = false; s.reservationBlocked = true; }
   }
   return rows;
+}
+
+// The current offer counts only these fourteen dated hours. Historical orders
+// remain in storage; a real overlapping booking still blocks its whole duration.
+export function offeredAvailability(rows: Slot[], now = Date.now()): PublicSlot[] {
+  return offeredSlots().map(offered => {
+    const stored = rows.find(s => s.id === offered.id);
+    const candidate = { ...offered, reservation: { packageSnapshot: { minutes: 60 } } as Reservation };
+    const conflicts = rows.filter(s => s.reservation && !s.reservation.ownerPaymentCheck && overlaps(s, candidate));
+    const past = new Date(`${offered.date}T${offered.time}:00-08:00`).getTime() <= now;
+    const blocked = !stored?.published && !stored?.reservationBlocked || rows.some(s => (s.manuallyBlocked || s.manuallySoldOut) && overlaps(s, candidate));
+    const status = conflicts.some(s => s.reservation?.status === "paid") ? "sold" : conflicts.length ? "reserved" : past || blocked ? "unavailable" : "available";
+    return { ...offered, status, available: status === "available" };
+  });
+}
+export function bookingCapacity(rows: Slot[], now = Date.now()) {
+  const slots = offeredAvailability(rows, now);
+  return { limit: 14, remaining: slots.filter(s => s.status === "available" || s.status === "reserved").length, checkoutAvailable: slots.filter(s => s.available).length };
 }
 
 // Retain every purchased/held appointment and release decision when the season changes.
@@ -98,7 +117,7 @@ export function mergeSeasonalInventory(existing: Slot[], generated: Slot[]): Slo
   const byId = new Map(existing.map(s => [s.id, structuredClone(s)]));
   const rows = generated.map(s => {
     const old = byId.get(s.id);
-    return old ? { ...old, published: s.published && old.published && validSlot(s.date, s.time) } : s;
+    return old ? { ...old, published: s.published && old.published && validSlot(s.date, s.time) } : { ...s };
   });
   const ids = new Set(rows.map(s => s.id));
   for (const old of existing) if (!ids.has(old.id)) rows.push({ ...old, published: false });

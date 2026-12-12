@@ -64,4 +64,15 @@
 .xm-reservation-panel>.xm-small{margin:20px 0 0;font-size:13px;line-height:1.65}
 .xm .xm-reservation-panel{color:#294534}
 .xm .xm-reservation-panel p,.xm .xm-reservation-panel .xm-small{color:#40523b}
+.xm-weekend-days{display:grid;gap:22px;text-align:left;margin-top:26px}
+.xm-weekend-day{border:0;border-top:1px solid #d8d9ca;padding:12px 0 0;margin:0;min-width:0}
+.xm-weekend-day legend{font:22px Georgia,serif;padding:0 12px 0 0;color:#294534}
+.xm-weekend-day>p{font-size:12px;margin:0 0 12px}
+.xm-weekend-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.xm-weekend-times button{min-height:52px;border:1px solid #a9b69f;background:#fffdf7;border-radius:5px;padding:10px 5px;font:14px Arial,sans-serif;color:#294534;cursor:pointer}
+.xm-weekend-times button[aria-pressed=true]{background:#294534;color:#fff;border-color:#294534}
+.xm-weekend-times button:disabled{opacity:.45;cursor:default}
+.xm-weekend-times small{display:block;font-size:10px;margin-top:5px}
+.xm-weekend-times button:focus-visible{outline:3px solid #aa3d45;outline-offset:3px}
+.xm-weekend-selection{font-size:14px;line-height:1.7}
 @media(max-width:600px){.xm-reservation-panel{padding:28px 20px}.xm-reservation-count>strong{font-size:64px}.xm-reservation-panel>.xm-button{font-size:13px;padding:18px 12px}.xm-reservation-inclusions{font-size:13px}}

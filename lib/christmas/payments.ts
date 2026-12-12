@@ -4,14 +4,14 @@ import type Stripe from "stripe";
 import { stripeClient, stripeConfiguration, connectStripe, paymentSetupStatus } from "@/lib/portal/stripe";
 import { APP_URL, BUSINESS } from "@/lib/portal/business";
 import { readJson, writeJson, ConflictError } from "@/lib/portal/store";
-import { PACKAGES, RESERVATION_REQUEST, reservationPolicy, PERSONAL_SCHEDULING, packageById, money, validAlbumCount, gstCents, dateLabel, timeLabel, type Availability, type PackageId } from "./catalog";
+import { PACKAGES, FULL_PAYMENT, BOOKING_OFFER, fullPaymentPolicy, isOfferedSlot, sessionQuote, packageById, money, validAlbumCount, gstCents, dateLabel, timeLabel, type Availability, type PackageId } from "./catalog";
 import { christmasCheckoutCatalog } from "./stripe-catalog";
-import { claimSlot, validSlot, SLOT_PATTERN, publicSlots, recentBookings, reservationCapacity, awaitingSchedule, type Slot, type Reservation } from "./inventory";
-import { allSlots, settings, inventoryStore, updateSlot, claimFlexibleReservation } from "./store";
+import { claimSlot, SLOT_PATTERN, offeredAvailability, recentBookings, bookingCapacity, awaitingSchedule, type Slot, type Reservation } from "./inventory";
+import { allSlots, settings, inventoryStore, updateSlot } from "./store";
 import { authorized, bookingLink } from "./access";
 import { sendBookingNotifications, sendBalanceReceipt } from "./notifications";
 import { ensureBalanceInvoice } from "./balance";
-import { DEPOSIT, DEPOSIT_PLAN, depositQuote, balanceDeadline, bookingPaymentSummary } from "./payment-plan";
+import { bookingPaymentSummary } from "./payment-plan";
 import { syncChristmasCalendar } from "./google-calendar";
 import { christmasPaymentMode } from "./environment";
 import { christmasMetaEventId, reportChristmasMeta, type ChristmasMetaAttribution } from "./meta";
@@ -47,7 +47,7 @@ export async function reconcileChristmasSession(s: Stripe.Checkout.Session) {
     const mode = christmasPaymentMode();
     const expectedSubtotal = r.paymentPlan ? r.paymentPlan.depositSubtotalCents : r.subtotalCents;
     const expectedTotal = r.paymentPlan ? r.paymentPlan.depositCents : r.totalCents ?? r.subtotalCents + gstCents(r.subtotalCents);
-    if (!mode || s.livemode !== (mode === "live") || s.currency !== "cad" || s.amount_subtotal !== expectedSubtotal || (r.paymentPlan && s.metadata?.payment_kind !== "deposit") || (s.payment_status === "paid" && s.amount_total !== expectedTotal)) throw Error("Christmas payment amount or mode mismatch.");
+    if (!mode || s.livemode !== (mode === "live") || s.currency !== "cad" || s.amount_subtotal !== expectedSubtotal || (r.paymentPlan && s.metadata?.payment_kind !== "deposit") || (r.offerVersion === BOOKING_OFFER && s.metadata?.payment_kind !== "full") || (s.payment_status === "paid" && s.amount_total !== expectedTotal)) throw Error("Christmas payment amount or mode mismatch.");
     if (s.payment_status === "paid") {
       r.sessionId = s.id; r.status = "paid"; r.paidCents = s.amount_total ?? r.subtotalCents; r.paidAt ??= Date.now();
       if (r.paymentPlan) {
@@ -88,7 +88,7 @@ async function reconcileStale(slot: Slot) {
 export async function availability(): Promise<Availability> {
   const cfg = await settings();
   const publishableKey = "";
-  if (Date.now() >= new Date("2026-12-14T16:30:00-08:00").getTime()) return { mode: "closed", slots: [], location: "North Vancouver, BC", cancellationPolicy: reservationPolicy(cfg.cancellationPolicy), publishableKey: "", message: "Reservations for this Christmas collection have closed." };
+  if (Date.now() >= new Date("2026-12-20T17:00:00-08:00").getTime()) return { mode: "closed", slots: [], location: "North Vancouver, BC", cancellationPolicy: fullPaymentPolicy(cfg.cancellationPolicy), publishableKey: "", message: "Bookings for this Christmas weekend have closed." };
   if (!cfg.enabled || !cfg.studioAddress || !cfg.postalCode || !cfg.cancellationPolicy || !(await paymentReady()))
     return { mode: "closed", slots: [], location: "North Vancouver, BC", cancellationPolicy: cfg.cancellationPolicy, publishableKey: "", message: "Christmas bookings are not open yet. Email Arman for the release date." };
   await christmasCheckoutCatalog();
@@ -96,8 +96,8 @@ export async function availability(): Promise<Availability> {
   await Promise.all(rows.filter(s => s.reservation?.status === "pending" && s.reservation.expiresAt + 120000 < Date.now()).map(reconcileStale));
   rows = await allSlots();
   return {
-    mode: christmasPaymentMode() === "test" ? "test" : "live", location: `${cfg.studioAddress}, ${cfg.postalCode}`, cancellationPolicy: reservationPolicy(cfg.cancellationPolicy), publishableKey,
-    slots: [], recentBookings: recentBookings(rows), capacity: reservationCapacity(rows, christmasPaymentMode() === "test"),
+    mode: christmasPaymentMode() === "test" ? "test" : "live", location: `${cfg.studioAddress}, ${cfg.postalCode}`, cancellationPolicy: fullPaymentPolicy(cfg.cancellationPolicy), publishableKey,
+    slots: offeredAvailability(rows), recentBookings: recentBookings(rows), capacity: bookingCapacity(rows),
   };
 }
 export async function checkoutRateLimit(ip: string) {
@@ -108,21 +108,19 @@ export async function checkoutRateLimit(ip: string) {
   try { await writeJson(key, { count }, current ? { etag: current.etag } : { createOnly: true }); }
   catch (e) { if (e instanceof ConflictError) throw Error("Please try checkout again in a moment."); throw e; }
 }
-type CheckoutInput = { slotId: string; packageId: PackageId; name: string; email: string; phone: string; acceptedPolicy: string; expectedSubtotal: number; expectedTotal: number; paymentPlan: typeof DEPOSIT_PLAN; expectedDueNow: number; albums: number; shareActivity: boolean; delivery: NonNullable<Reservation["delivery"]> };
+type CheckoutInput = { slotId: string; packageId: PackageId; name: string; email: string; phone: string; acceptedPolicy: string; expectedSubtotal: number; expectedTotal: number; paymentPlan: typeof FULL_PAYMENT; expectedDueNow: number; albums: number; shareActivity: boolean; delivery: NonNullable<Reservation["delivery"]> };
 export async function startCheckout(input: CheckoutInput, metaAttribution?: ChristmasMetaAttribution) {
   const cfg = await settings(), pkg = packageById(input.packageId);
   if (!cfg.enabled || !cfg.studioAddress || !cfg.postalCode || !cfg.cancellationPolicy || !(await paymentReady())) throw Error("Bookings are not open yet.");
   if (christmasPaymentMode() === "test" && input.email !== BUSINESS.email) throw Error("Local test bookings use the studio email only.");
   if (!pkg) throw Error("Choose a valid package.");
   if (!validAlbumCount(input.albums)) throw Error("Choose a valid album quantity.");
-  const quote = depositQuote(input.albums), subtotal = quote.subtotal, expectedTotal = quote.total;
-  const flexible = input.slotId === RESERVATION_REQUEST, policy = flexible ? reservationPolicy(cfg.cancellationPolicy) : cfg.cancellationPolicy;
-  if (input.paymentPlan !== DEPOSIT_PLAN || input.expectedDueNow !== DEPOSIT.total || input.acceptedPolicy !== policy || input.expectedSubtotal !== subtotal || input.expectedTotal !== expectedTotal) throw Error("Booking details changed. Refresh the page and review the price and policy before paying.");
+  const quote = sessionQuote(input.albums), subtotal = quote.subtotal, expectedTotal = quote.total, policy = fullPaymentPolicy(cfg.cancellationPolicy);
+  if (input.paymentPlan !== FULL_PAYMENT || input.expectedDueNow !== expectedTotal || input.acceptedPolicy !== policy || input.expectedSubtotal !== subtotal || input.expectedTotal !== expectedTotal) throw Error("Booking details changed. Refresh the page and review the price and policy before paying.");
   const catalog = await christmasCheckoutCatalog();
-  const current = flexible ? null : await inventoryStore.read(input.slotId);
-  if (!flexible && (!current || !validSlot(current.data.date, current.data.time))) throw Error("Choose a valid appointment.");
-  if (current) await reconcileStale(current.data);
-  if (flexible) for (const s of await allSlots()) await reconcileStale(s);
+  const current = await inventoryStore.read(input.slotId);
+  if (!current || !isOfferedSlot(current.data.date, current.data.time) || input.slotId !== `${current.data.date}_${current.data.time.replace(":", "")}`) throw Error("Choose a valid appointment.");
+  await reconcileStale(current.data);
   const token = randomBytes(32).toString("hex"), id = `XMAS-${randomBytes(10).toString("hex")}`;
   const expiresAt = Math.floor(Date.now() / 1000) * 1000 + 35 * 60000;
   const reservation: Reservation = {
@@ -130,31 +128,31 @@ export async function startCheckout(input: CheckoutInput, metaAttribution?: Chri
     albums: input.albums, shareActivity: input.shareActivity, testMode: christmasPaymentMode() === "test", gstCents: quote.gst, pstCents: quote.pst, delivery: input.delivery, totalCents: expectedTotal, packageSnapshot: { name: pkg.name, minutes: pkg.minutes, images: input.albums ? 20 : pkg.images, sets: pkg.sets, santa: pkg.santa },
     subtotalCents: subtotal, status: "pending", createdAt: Date.now(), expiresAt,
     metaAttribution,
-    paymentPlan: { kind: DEPOSIT_PLAN, depositSubtotalCents: DEPOSIT.subtotal, depositGstCents: DEPOSIT.gst, depositCents: DEPOSIT.total, balanceDueAt: current ? new Date(`${current.data.date}T${current.data.time}:00-08:00`).getTime() : undefined },
+    offerVersion: BOOKING_OFFER,
     bookingDetails: { studioAddress: cfg.studioAddress, postalCode: cfg.postalCode, arrivalNotes: cfg.arrivalNotes, cancellationPolicy: policy },
   };
-  const slot = flexible ? await claimFlexibleReservation(reservation) : await claimSlot(inventoryStore, input.slotId, reservation, pkg.santa);
-  const appointment = flexible ? `Date and time arranged personally after payment. ${PERSONAL_SCHEDULING}` : `${dateLabel(slot.date)} at ${timeLabel(slot.time)} Pacific`;
+  const slot = await claimSlot(inventoryStore, input.slotId, reservation, pkg.santa);
+  const appointment = `${dateLabel(slot.date)} at ${timeLabel(slot.time)} Pacific`;
   const returnUrl = `${APP_URL}/christmas/confirmation?slot=${encodeURIComponent(slot.id)}&token=${token}`;
   // Never free a hold on an ambiguous network error. Its fixed expiry protects
   // against a late but still payable Checkout Session and double bookings.
   const session = await stripeClient().checkout.sessions.create({
     mode: "payment", success_url: returnUrl, cancel_url: `${APP_URL}/christmas?cancelled=1&slot=${encodeURIComponent(slot.id)}&token=${token}#booking`,
     integration_identifier: "christmas-northvan-rqvkmsaz", customer_email: input.email,
-    client_reference_id: id, metadata: { service: "christmas-2026", slotId: slot.id, bookingId: id, albums: String(input.albums), payment_kind: "deposit", order_total: String(quote.total), balance_due: String(quote.balance) },
+    client_reference_id: id, metadata: { service: "christmas-2026", slotId: slot.id, bookingId: id, albums: String(input.albums), payment_kind: "full", offer: BOOKING_OFFER, order_total: String(quote.total), balance_due: "0" },
     billing_address_collection: "required", customer_creation: "always", expires_at: Math.floor(expiresAt / 1000),
-    custom_text: { submit: { message: `$50 deposit today, including GST, credited to your ${money(quote.total)} order. Remaining balance due on arrival. ${flexible ? appointment : `Remaining ${money(quote.balance)} due ${balanceDeadline(slot.date, slot.time)}. Your appointment is confirmed after the deposit is paid.`}` } },
+    custom_text: { submit: { message: `Pay ${money(quote.total)} in full, including tax${input.albums ? " and your selected albums" : ""}. ${appointment} · ${pkg.minutes} minutes. Successful payment confirms this appointment. Nothing remains owing for this order.` } },
     payment_intent_data: { receipt_email: input.email, shipping: { name: input.name, address: { line1: input.delivery.line1, line2: input.delivery.line2 || undefined, city: input.delivery.city, state: "BC", postal_code: input.delivery.postalCode, country: "CA" } } },
     invoice_creation: { enabled: true, invoice_data: {
-      description: `$50 reservation deposit credited toward ${pkg.name} · ${appointment} · ${pkg.minutes} minutes · ${input.albums ? 20 : pkg.images} digital photographs · ${pkg.sets} sets${input.albums ? ` · ${input.albums} album(s)` : ""}. Order total ${money(quote.total)} including tax. Remaining ${money(quote.balance)} due ${balanceDeadline(slot.date, slot.time)}.`,
+      description: `${pkg.name} · ${appointment} · ${pkg.minutes} minutes · at least ${input.albums ? 20 : pkg.images} digital photographs · ${pkg.sets} sets${input.albums ? ` · ${input.albums} album(s)` : ""}. Paid in full: ${money(quote.total)} including tax. No remaining balance.`,
       custom_fields: [{ name: "GST/HST registration", value: BUSINESS.gstHstNumber }],
       footer: "Arasaka Inc., operating as Arman Arai. Digital gallery, mailed Santa letter and complimentary keepsake. Base: GST 5%. Optional printed albums: GST 5% and BC PST 7%. Hand delivery across Greater Vancouver through Surrey.",
-      metadata: { service: "christmas-2026", bookingId: id, slotId: slot.id, payment_kind: "deposit" },
+      metadata: { service: "christmas-2026", bookingId: id, slotId: slot.id, payment_kind: "full" },
     } },
-    line_items: [{ quantity: 1, price: catalog.depositPrice, tax_rates: catalog.taxRates }],
+    line_items: [{ quantity: 1, price: catalog.price, tax_rates: catalog.taxRates }, ...catalog.albumPrices.slice(0, input.albums).map(price => ({ quantity: 1, price, tax_rates: catalog.albumTaxRates }))],
   }, { idempotencyKey: `christmas-${id}` });
   if (!session.url || new URL(session.url).origin !== "https://checkout.stripe.com") throw Error("Stripe could not open the payment form. Please contact Arman.");
-  if (session.currency !== "cad" || session.amount_total !== quote.dueNow || session.livemode !== (christmasPaymentMode() === "live")) throw Error("Stripe checkout amount or mode did not match the deposit.");
+  if (session.currency !== "cad" || session.amount_total !== quote.total || session.livemode !== (christmasPaymentMode() === "live")) throw Error("Stripe checkout amount or mode did not match the full order total.");
   await updateSlot(slot.id, s => { if (s.reservation?.id !== id) throw Error("Your appointment changed. Please contact Arman before paying."); s.reservation.sessionId = session.id; });
   return { checkoutUrl: session.url, returnUrl, expiresAt, checkoutTracking: christmasPaymentMode() === "live" ? { eventId: christmasMetaEventId(id, "InitiateCheckout"), paidCents: session.amount_total, albums: input.albums } : undefined, slotId: slot.id };
 }

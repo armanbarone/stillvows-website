@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { RESERVATION_REQUEST } from "@/lib/christmas/catalog";
+import { isOfferedSlot } from "@/lib/christmas/catalog";
 import { createCart, saveCartContact } from "@/lib/christmas/cart";
 import { checkoutRateLimit } from "@/lib/christmas/payments";
 import { christmasPaymentMode, christmasSameOrigin } from "@/lib/christmas/environment";
 export const runtime = "nodejs";
-const create = z.object({ slotId: z.literal(RESERVATION_REQUEST), albums: z.number().int().min(0).max(3) });
+const create = z.object({ slotId: z.string().regex(/^2026-12-(18|19|20)_\d{4}$/).refine(id => isOfferedSlot(id.split("_")[0], `${id.slice(-4, -2)}:${id.slice(-2)}`)), albums: z.number().int().min(0).max(3) });
 const contact = z.object({ id: z.string().regex(/^[a-f0-9]{32}$/), token: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().trim().min(2).max(100), email: z.email().max(254).transform(s => s.trim().toLowerCase()), reminders: z.boolean() });
 async function handle(req: Request, mode: "create" | "contact") {
   const headers = { "Cache-Control": "no-store" };

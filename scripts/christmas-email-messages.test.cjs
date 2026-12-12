@@ -5,10 +5,10 @@ process.env.PORTAL_SECRET='offline-christmas-email-fixture-only';
 const load=loader();
 const {bookingEmails,scheduleConfirmationEmail,balanceReceiptEmail}=load('@/lib/christmas/email-messages');
 const {christmasEmailExample}=load('@/lib/christmas/email-preview');
-const {SAMPLE_CHRISTMAS_BOOKING}=load('@/lib/christmas/preview');
+const {LEGACY_CHRISTMAS_BOOKING:SAMPLE_CHRISTMAS_BOOKING}=load('@/lib/christmas/preview');
 
 test('a reserved family receives accurate next steps, current inclusions and purpose-specific private links',()=>{
- const slot=christmasEmailExample(),emails=bookingEmails(slot);
+ const slot=christmasEmailExample("reserved"),emails=bookingEmails(slot);
  for(const message of [emails.welcome,emails.survey]){
   assert.doesNotMatch(message.html,/Invalid Date|NaN|\bCAD\b|appointment is confirmed/i);
   assert.doesNotMatch(message.text,/Invalid Date|NaN|\bCAD\b|appointment is confirmed/i);
@@ -38,7 +38,7 @@ test('existing packages retain their promised duration, image count, price and l
 });
 
 test('family input is escaped and saved questionnaire answers never appear in any email',()=>{
- const slot=christmasEmailExample();slot.reservation.name='Jamie<img/src=x/onerror=alert(1)> Family';
+ const slot=christmasEmailExample("reserved");slot.reservation.name='Jamie<img/src=x/onerror=alert(1)> Family';
  slot.reservation.bookingDetails.arrivalNotes='<script>not-an-email-script</script>';
  slot.reservation.questionnaire={answers:{notes:'PRIVATE_QUESTIONNAIRE_ANSWER'},submittedAt:1,updatedAt:1};
  const emails=bookingEmails(slot);
@@ -51,7 +51,7 @@ test('family input is escaped and saved questionnaire answers never appear in an
 });
 
 test('date and balance emails require their actual milestone and show the correct payment state',()=>{
- assert.throws(()=>scheduleConfirmationEmail(christmasEmailExample()),/appointment is not ready/);
+ assert.throws(()=>scheduleConfirmationEmail(christmasEmailExample("reserved")),/appointment is not ready/);
  assert.throws(()=>balanceReceiptEmail(christmasEmailExample('scheduled')),/receipt is not ready/);
  const scheduled=scheduleConfirmationEmail(christmasEmailExample('scheduled'));
  for(const body of [scheduled.html,scheduled.text]){
@@ -66,7 +66,7 @@ test('date and balance emails require their actual milestone and show the correc
 });
 
 test('previews use only synthetic records and sample links; all client stages keep their test banner when needed',()=>{
- const reserved=christmasEmailExample(),scheduled=christmasEmailExample('scheduled'),paid=christmasEmailExample('balance');
+ const reserved=christmasEmailExample("reserved"),scheduled=christmasEmailExample('scheduled'),paid=christmasEmailExample('balance');
  for(const s of [reserved,scheduled,paid])s.reservation.testMode=true;
  const a=bookingEmails(reserved,{preview:true});
  for(const message of [a.welcome,a.survey,scheduleConfirmationEmail(scheduled,{preview:true}),balanceReceiptEmail(paid,{preview:true})]){

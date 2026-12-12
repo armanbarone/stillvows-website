@@ -30,7 +30,7 @@ async function provision() {
   let base = (await stripe.prices.list({ active: true, lookup_keys: [sessionLookup], limit: 10 })).data.find(p => p.lookup_key === sessionLookup);
   base ??= await stripe.prices.create({ product: productId, currency: "cad", unit_amount: PACKAGES[0].price, tax_behavior: "exclusive", lookup_key: sessionLookup, nickname: "60-minute Christmas session · $150", metadata: { service: "christmas-2026", minutes: "60" } }, { idempotencyKey: "aa-ca-xmas-session-150-60min-2026-v1" });
   if (!base.active || base.livemode !== live || base.currency !== "cad" || base.unit_amount !== PACKAGES[0].price || base.tax_behavior !== "exclusive" || base.product !== productId) throw Error("The Christmas Stripe price does not match the advertised package.");
-  await stripe.products.update(productId, { default_price: base.id, description: "60 minutes with Santa across three Christmas sets. Includes at least 10 edited digital photographs, a mailed Santa letter, a complimentary printed keepsake, cookies and warm milk. December 1–14, 2026." });
+  await stripe.products.update(productId, { default_price: base.id, description: "60 minutes with Santa across three Christmas sets. Includes at least 10 edited digital photographs, a mailed Santa letter, a complimentary printed keepsake, cookies and warm milk. December 18–20, 2026. Paid in full at booking." });
   const depositProduct = `aa_ca_christmas_deposit_2026${live ? "" : "_test"}`;
   try { await stripe.products.retrieve(depositProduct); }
   catch (error) {

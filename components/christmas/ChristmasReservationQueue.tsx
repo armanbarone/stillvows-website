@@ -1,15 +1,15 @@
 import { dateLabel, timeLabel, money } from "@/lib/christmas/catalog";
-import { awaitingSchedule, reservationCapacity, type Slot } from "@/lib/christmas/inventory";
+import { awaitingSchedule, bookingCapacity, type Slot } from "@/lib/christmas/inventory";
 import { bookingPaymentSummary } from "@/lib/christmas/payment-plan";
 import { scheduleChristmasReservation } from "@/app/admin/christmas/actions";
 import { QUESTIONNAIRE_LABELS, SANTA_CHOICES } from "@/lib/christmas/questionnaire-schema";
 
 export default function ChristmasReservationQueue({ rows }: { rows: Slot[] }) {
   const paid = rows.filter(s => s.flexible && s.reservation?.status === "paid");
-  const count = reservationCapacity(rows), pending = paid.filter(awaitingSchedule);
-  return <section className="wp-card" id="reservations"><h2>Reservations to schedule</h2><p><strong>{count.remaining} of {count.limit} family sessions remaining</strong> · {pending.length} paid reservation(s) awaiting an appointment.</p>
-    <p>Contact each family personally, agree on a date and time for December 1–14, then confirm it here. This sends their appointment email and calendar attachment, prepares the balance invoice, and syncs your Google Calendar. Existing dated bookings also count toward the 25-session limit alongside five owner allocations.</p>
-    {!paid.length && <p>New paid reservations will appear here automatically.</p>}
+  const count = bookingCapacity(rows), pending = paid.filter(awaitingSchedule);
+  return <section className="wp-card" id="reservations"><h2>Current availability &amp; earlier reservations</h2><p><strong>{count.remaining} of {count.limit} family sessions remaining</strong> · {pending.length} paid reservation(s) awaiting an appointment.</p>
+    <p>New bookings are paid in full and already have their selected hour on December 18–20. Earlier reservations below retain their original payment and scheduling terms. Assigning an earlier reservation sends its appointment email and calendar attachment, prepares any original balance invoice, and syncs Google Calendar.</p>
+    {!paid.length && <p>No earlier reservations need personal scheduling. New dated bookings appear in the calendar below.</p>}
     {paid.map(s => { const r = s.reservation!, payment = bookingPaymentSummary(r); return <details key={s.id} open={awaitingSchedule(s)} style={{ borderTop: "1px solid #ddd", padding: "20px 0" }}><summary><strong>{r.name}</strong> · {awaitingSchedule(s) ? "Awaiting scheduling" : `${dateLabel(s.date)} · ${timeLabel(s.time)}`}</summary>
       <p><a href={`mailto:${r.email}`}>{r.email}</a> · <a href={`tel:${r.phone}`}>{r.phone}</a><br />{r.id}<br />Paid {money(payment.paid)} · Remaining {money(payment.balance)} · {r.albums ?? 0} album(s)</p>
       <p>Welcome: {r.welcomeSentAt ? "sent" : "pending"} · Questionnaire email: {r.questionnaireSentAt ? "sent" : "pending"} · Studio alert: {r.studioSentAt ? "sent" : "pending"}<br />Appointment email: {r.scheduleEmailKey === `christmas-schedule-${r.id}-${r.scheduleVersion ?? 1}` ? "sent" : "waiting"} · Google Calendar: {awaitingSchedule(s) ? "waiting for agreed appointment" : r.googleCalendarSyncedAt ? "synced" : "retry needed"}</p>

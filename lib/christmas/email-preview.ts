@@ -1,11 +1,18 @@
 import "server-only";
 import { APP_URL } from "@/lib/portal/business";
-import { BOOKING_POLICY, reservationPolicy } from "./catalog";
+import { BOOKING_POLICY, FULL_PAYMENT_POLICY, BOOKING_OFFER, reservationPolicy } from "./catalog";
 import { DEPOSIT, DEPOSIT_PLAN, depositQuote } from "./payment-plan";
 import type { Slot } from "./inventory";
 
 /** Synthetic only. This never reads a customer record or delivers an email. */
-export function christmasEmailExample(stage: "reserved" | "scheduled" | "balance" = "reserved"): Slot {
+export function christmasEmailExample(stage: "full" | "reserved" | "scheduled" | "balance" = "full"): Slot {
+  if (stage === "full") {
+    const slot = christmasEmailExample("scheduled"), r = slot.reservation!;
+    slot.id = "2026-12-19_1300"; slot.date = "2026-12-19"; slot.flexible = false;
+    delete r.paymentPlan; r.offerVersion = BOOKING_OFFER; r.paidCents = r.totalCents;
+    r.bookingDetails.cancellationPolicy = FULL_PAYMENT_POLICY;
+    return slot;
+  }
   const scheduled = stage !== "reserved", quote = depositQuote(0);
   return {
     id: "2026-reservation_00000000000000000000", flexible: true,

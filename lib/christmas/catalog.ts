@@ -45,8 +45,26 @@ export const reservationPolicy = (policy: string) => `Your $50 deposit reserves 
 export const CALENDAR_START = "2026-11-01", SEASON_START = "2026-11-09", SEASON_END = "2026-12-20";
 export const BLOCKED_DATES = new Set(["2026-12-10", "2026-12-11", "2026-12-12"]);
 export const BOOKING_POLICY = "Cancel at least 48 hours before your appointment for a full refund. Cancellations within 48 hours are non-refundable. One reschedule is free, subject to an available appointment on or before December 20, 2026. Contact i@armanarai.com to cancel or reschedule.";
+export const FULL_PAYMENT = "full-payment-v1";
+export const BOOKING_OFFER = "dec18-20-full-v1";
+export const BOOKING_DAYS = ["2026-12-18", "2026-12-19", "2026-12-20"] as const;
+export const fullPaymentPolicy = (policy: string) => `Payment in full confirms your selected date and time. ${policy}`;
+export const FULL_PAYMENT_POLICY = fullPaymentPolicy(BOOKING_POLICY);
+export function isOfferedSlot(date: string, time: string) {
+  return BOOKING_DAYS.includes(date as typeof BOOKING_DAYS[number]) && /^\d{2}:00$/.test(time) &&
+    (date === "2026-12-18" ? ["15:00", "16:00"].includes(time) : time >= "12:00" && time <= "17:00");
+}
+export function offeredSlots(): PublicSlot[] {
+  return BOOKING_DAYS.flatMap(date => Array.from({ length: date.endsWith("18") ? 2 : 6 }, (_, i) => {
+    const time = `${(date.endsWith("18") ? 15 : 12) + i}:00`;
+    return { id: `${date}_${time.replace(":", "")}`, date, time, santa: true, available: true, status: "available" as const };
+  }));
+}
+export const appointmentLabel = (date: string, time: string) => `${dateLabel(date)} · ${timeLabel(time)}–${timeLabel(`${String(Number(time.slice(0, 2)) + 1).padStart(2, "0")}:00`)} Pacific`;
 // Appointment starts use a half-hour grid; scheduling checks the full package duration.
 export function dayHours(date: string): [number, number] {
+  if (date === "2026-12-18") return [15, 17];
+  if (date === "2026-12-19" || date === "2026-12-20") return [12, 18];
   const weekday = new Date(date + "T12:00:00Z").getUTCDay();
   return weekday === 0 ? [12, 15] : weekday === 6 ? [10, 16] : [9, 17];
 }
@@ -71,6 +89,6 @@ export function seasonalSlots(): PublicSlot[] {
   return result;
 }
 export const PREVIEW_AVAILABILITY: Availability = {
-  mode: "preview", location: "583 E Kings Rd, North Vancouver, BC V7N 1J2", publishableKey: "", cancellationPolicy: BOOKING_POLICY,
-  slots: seasonalSlots(), recentBookings: [], capacity: { limit: 25, remaining: 18, checkoutAvailable: 18 },
+  mode: "preview", location: "583 E Kings Rd, North Vancouver, BC V7N 1J2", publishableKey: "", cancellationPolicy: FULL_PAYMENT_POLICY,
+  slots: offeredSlots(), recentBookings: [], capacity: { limit: 14, remaining: 14, checkoutAvailable: 14 },
 };

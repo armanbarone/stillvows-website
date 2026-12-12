@@ -10,7 +10,7 @@ function harness(t, { mode='production', configured=true, failOnce=false, wrongE
     '@vercel/connect': {getToken:async(uid,params)=>{tokenCalls++;assert.equal(uid,'oauth/christmas-bookings');assert.equal(params.subject.id,'i@armanarai.com');assert.deepEqual(params.scopes,['https://www.googleapis.com/auth/calendar.events.owned']);return'offline-fixture';},startAuthorization:async()=>({url:'https://vercel.com/connect/authorize/offline'})},
     './store': {inventoryStore:{read:async id=>row&&id===row.id?{data:structuredClone(row),etag:'fixture'}:null},updateSlot:async(id,change)=>{assert.equal(id,row.id);change(row);return structuredClone(row);}},
   });
-  row=structuredClone(load('@/lib/christmas/preview').SAMPLE_CHRISTMAS_BOOKING);
+  row=structuredClone(load('@/lib/christmas/preview').LEGACY_CHRISTMAS_BOOKING);
   row.reservation.questionnaire={answers:{allergyNotes:'private health detail',children:[{firstName:'Private Child',age:'3'}]},submittedAt:1,updatedAt:1};
   global.fetch=async(url,opts)=>{
     const body=opts.body?JSON.parse(opts.body):null;calls.push({url,method:opts.method,body});

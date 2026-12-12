@@ -2,10 +2,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CART_CONSENT, CART_WINDOW_MS } from "../../lib/christmas/cart-copy";
 import { BUSINESS, BUSINESS_ADDRESS_ONE_LINE } from "../../lib/portal/business";
+import { money } from "../../lib/christmas/catalog";
 
 interface Cart { id: string; token: string; expiresAt: number }
-export default function ChristmasCheckoutDetails({ slotId, albums, preview, busy, error, policy, paymentTerms, onPayment, onExpired }: {
-  slotId: string; albums: number; preview: boolean; busy: boolean; error: string; policy: string; paymentTerms: string;
+export default function ChristmasCheckoutDetails({ slotId, albums, preview, busy, totalCents, error, policy, paymentTerms, onPayment, onExpired }: {
+  slotId: string; albums: number; preview: boolean; busy: boolean; totalCents: number; error: string; policy: string; paymentTerms: string;
   onPayment: (event: FormEvent<HTMLFormElement>) => void; onExpired: () => void;
 }) {
   const [cart, setCart] = useState<Cart | null>(null), [now, setNow] = useState(Date.now());
@@ -72,8 +73,8 @@ export default function ChristmasCheckoutDetails({ slotId, albums, preview, busy
       <label className="xm-honeypot" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off" /></label>
       <div className="xm-policy"><p>{policy}</p><p>{paymentTerms}</p><label><input type="checkbox" name="consent" required /><span>I agree to the booking and payment policy above and the <a href="https://www.armanarai.ca/terms-of-service" target="_blank" rel="noreferrer">terms</a>. I understand the selected collection’s inclusions and appointment time.</span></label></div>
       {error && <p role="alert" className="xm-error">{error}</p>}
-      <button className="xm-button" disabled={busy || !cart}>{busy ? "Opening secure payment…" : preview ? "Preview $50 deposit checkout" : "Pay $50 deposit with Stripe"} ↗</button>
-      <p className="xm-small">{preview ? "Preview only. These details are not sent or saved." : "Stripe gives you a separate 35-minute payment window. Your family session is reserved after successful payment. Arman then contacts you to agree on a date and time."}</p>
+      <button className="xm-button" disabled={busy || !cart}>{busy ? "Opening secure payment…" : preview ? "Preview full-payment checkout" : `Pay ${money(totalCents)} in full with Stripe`} ↗</button>
+      <p className="xm-small">{preview ? "Preview only. These details are not sent or saved." : "Stripe gives you a separate 35-minute payment window. Your family session is reserved after successful payment. Your selected date and hour are confirmed in your welcome email, with no balance left to pay."}</p>
     </form>}
   </div>;
 }

@@ -1,6 +1,6 @@
 import "server-only";
 import { ConflictError, readJson, writeJson } from "@/lib/portal/store";
-import { seasonalSlots, BOOKING_POLICY } from "./catalog";
+import { offeredSlots, BOOKING_POLICY } from "./catalog";
 import { mergeSeasonalInventory, markOwnerSoldOutSlots, recalculateReservationBlocks, overlaps, appointmentFits, reservationCapacity, validSlot, type Reservation, type ChristmasSettings, type Slot, type InventoryStore } from "./inventory";
 export const SETTINGS_PATH = "christmas/2026/settings.json";
 const INVENTORY_PATH = "christmas/2026/inventory.json";
@@ -8,7 +8,7 @@ const CALENDAR_PATH = "christmas/2026/calendar.json";
 export const slotPath = (id: string) => `christmas/2026/slots/${id}.json`;
 type Calendar = { season?: string; slots: Slot[] };
 const SEASON_VERSION = "nov09-dec20-hourly-albums-v3";
-const CALENDAR_VERSION = "nov09-dec20-half-hour-owner-blocks-v6";
+const CALENDAR_VERSION = "dec18-20-full-hour-v7";
 const defaults: ChristmasSettings = { enabled: true, studioAddress: "583 E Kings Rd, North Vancouver, BC", postalCode: "V7N 1J2", arrivalNotes: "Plenty of street parking. Please arrive dressed and ready for your appointment.", cancellationPolicy: BOOKING_POLICY, publishableKey: "", launchVersion: SEASON_VERSION };
 export async function settings() {
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -27,7 +27,7 @@ async function calendar() {
     if (saved?.data.season === CALENDAR_VERSION) return saved;
     const index = saved ? null : (await readJson<{ ids: string[] }>(INVENTORY_PATH))?.data;
     const legacy = saved?.data.slots ?? (await Promise.all((index?.ids ?? []).map(id => readJson<Slot>(slotPath(id))))).flatMap(row => row ? [row.data] : []);
-    const generated: Slot[] = seasonalSlots().map(({ available, status: _status, ...slot }) => ({ ...slot, published: available }));
+    const generated: Slot[] = offeredSlots().map(({ available, status: _status, ...slot }) => ({ ...slot, published: available }));
     // The owner has opened all scheduled times. Preserve paid/held appointments
     // and explicit manual blocks; remove only the former automatic release limits.
     const prior = legacy.map(s => ({ ...s, published: s.manuallyBlocked ? false : true }));

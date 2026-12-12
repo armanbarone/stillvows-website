@@ -9,7 +9,7 @@ function harness(t){
   t.after(()=>{for(const [key,value] of Object.entries(env))value===undefined?delete process.env[key]:process.env[key]=value;});
   class ConflictError extends Error{};
   const records=new Map(),sent=[],stripeCalls=[];let failMail=false;
-  const slots=[{id:'2026-12-05_1000',date:'2026-12-05',time:'10:00',published:true,santa:true}];
+  const slots=[{id:'2026-12-19_1200',date:'2026-12-19',time:'12:00',published:true,santa:true}];
   const store={ConflictError,readJson:async key=>records.has(key)?structuredClone(records.get(key)):null,writeJson:async(key,data,opts={})=>{const old=records.get(key);if((opts.createOnly&&old)||(opts.etag&&opts.etag!==old?.etag))throw new ConflictError();records.set(key,{data:structuredClone(data),etag:String(Number(old?.etag||0)+1)});},listJson:async prefix=>[...records].filter(([k])=>k.startsWith(prefix)).map(([,v])=>structuredClone(v)),remove:async key=>records.delete(key)};
   const api=loader({'@/lib/portal/store':store,'./store':{inventoryStore:{read:async id=>{const s=slots.find(s=>s.id===id);return s?{data:structuredClone(s),etag:'1'}:null;}},allSlots:async()=>structuredClone(slots)},'@/lib/portal/email':{esc:s=>s.replace(/[<>&"]/g,''),sendEmail:async message=>{if(failMail){failMail=false;throw Error('mail offline');}sent.push(message);return{id:'mail-fixture'};}},'@/lib/portal/stripe':{stripeClient:()=>({checkout:{sessions:{retrieve:async id=>{stripeCalls.push(id);return{status:'expired',payment_status:'unpaid'};}}}})}})('@/lib/christmas/cart');
   const rows=()=>[...records].filter(([k])=>k.includes('/carts/')).map(([,v])=>v.data);
@@ -54,15 +54,13 @@ test('failed email retries with stable idempotency after the send lease expires'
   const h=harness(t);await h.cart();h.failMail();const now=Date.now();assert.equal((await h.api.sendCartReminders(now)).failed,1);assert.equal(h.sent.length,0);await h.api.sendCartReminders(now+180_000);assert.equal(h.sent.length,1);assert.ok(h.rows()[0].firstSentAt);
 });
 test('no reminder after session time and records are purged after 30 days',async t=>{
-  const h=harness(t);await h.cart();await h.api.sendCartReminders(new Date('2026-12-05T11:00:00-08:00').getTime());assert.equal(h.sent.length,0);
+  const h=harness(t);await h.cart();await h.api.sendCartReminders(new Date('2026-12-19T13:00:00-08:00').getTime());assert.equal(h.sent.length,0);
   await h.api.sendCartReminders(Date.now()+31*86400_000);assert.equal(h.rows().length,0);
 });
 
 
-test('undated cart reminders describe personal scheduling and stop when the 50-session collection sells out',async t=>{
- const h=harness(t), c=await h.api.createCart('christmas-reservation',0);await h.api.saveCartContact(c.id,c.token,'Sample Family','family@example.invalid',true);
- const r=h.records.get(`christmas/2026/carts/${c.id}.json`).data;r.createdAt=Date.now()-2*3600000;r.contactAt=r.createdAt;r.consentAt=r.createdAt;r.expiresAt=r.createdAt+600000;
- await h.api.sendCartReminders();assert.equal(h.sent.length,1);assert.match(h.sent[0].text,/personally contact.*December 1–14/);assert.doesNotMatch(h.sent[0].text,/Invalid Date|NaN|check the calendar|original time/);
- h.slots.push(...Array.from({length:50},(_,i)=>({id:'paid-'+i,date:'',time:'',reservation:{status:'paid',email:`other-${i}@example.invalid`}})));
- await h.api.sendCartReminders(Date.now()+25*3600000);assert.equal(h.sent.length,1);
+test('new carts reject undated bookings and reminders quote the fully paid dated offer',async t=>{
+ const h=harness(t);await assert.rejects(h.api.createCart('christmas-reservation',0),/available appointment/);
+ await h.cart();await h.api.sendCartReminders();assert.equal(h.sent.length,1);
+ for(const body of [h.sent[0].html,h.sent[0].text]){assert.match(body,/232.54/);assert.match(body,/Pay in full/);assert.match(body,/Dec 19/);assert.doesNotMatch(body,/\$50|due on arrival|personally contact/);}
 });

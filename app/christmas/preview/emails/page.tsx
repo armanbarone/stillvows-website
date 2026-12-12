@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { bookingEmails, scheduleConfirmationEmail, balanceReceiptEmail } from "@/lib/christmas/email-messages";
+import { bookingEmails } from "@/lib/christmas/email-messages";
 import { christmasEmailExample } from "@/lib/christmas/email-preview";
 import "./preview.css";
 
@@ -10,10 +10,8 @@ export default async function ChristmasEmailPreview({ searchParams }: { searchPa
   const query = await searchParams;
   const initial = bookingEmails(christmasEmailExample(), { preview: true });
   const sequence = [
-    { id: "welcome", name: "Welcome & session guide", timing: "After payment is confirmed", message: initial.welcome },
+    { id: "welcome", name: "Confirmation & Christmas guide", timing: "After full payment · Includes appointment and calendar invitation", message: initial.welcome },
     { id: "family", name: "Family questionnaire", timing: "Follows the welcome email", message: initial.survey },
-    { id: "date", name: "Your Christmas date", timing: "After your appointment is agreed", message: scheduleConfirmationEmail(christmasEmailExample("scheduled"), { preview: true }) },
-    { id: "balance", name: "Paid in full", timing: "After the remaining balance is paid", message: balanceReceiptEmail(christmasEmailExample("balance"), { preview: true }) },
   ];
   const selected = sequence.find(email => email.id === query.email) ?? sequence[0];
   return <main className="xe-preview">
@@ -22,7 +20,7 @@ export default async function ChristmasEmailPreview({ searchParams }: { searchPa
       <Link className="xe-back" href="/christmas">← Christmas with Santa</Link>
       <p className="xe-eyebrow">A LITTLE CHRISTMAS IN THEIR INBOX</p>
       <h1>From their first hello<br />to all wrapped up.</h1>
-      <p className="xe-intro">Four personal notes to welcome your families, plan a happy visit, and keep the details together.</p>
+      <p className="xe-intro">Two joyful notes: their chosen Christmas hour is confirmed, their order is paid in full, and their family questionnaire is ready.</p>
       <nav className="xe-tabs" aria-label="Email sequence">
         {sequence.map((email, index) => <Link key={email.id} href={`?email=${email.id}`} aria-current={selected.id === email.id ? "page" : undefined}><span>0{index + 1}</span>{email.name}</Link>)}
       </nav>
@@ -31,7 +29,7 @@ export default async function ChristmasEmailPreview({ searchParams }: { searchPa
         <iframe title={`${selected.name} email preview`} srcDoc={selected.message.html} sandbox="" className="xe-email-frame" />
         <details className="xe-plain"><summary>Read the plain-text version</summary><pre>{selected.message.text}</pre></details>
       </section>
-      <p className="xe-preview-foot">This preview uses the current 60-minute session: $157.50 including GST, a $50 deposit, and $107.50 remaining. Existing bookings retain their own amounts and inclusions.</p>
+      <p className="xe-preview-foot">December 18–20, 2026 · 60 minutes · $157.50 including GST, paid in full at booking. Stripe sends the payment receipt separately. Existing bookings retain their original terms.</p>
     </div>
   </main>;
 }

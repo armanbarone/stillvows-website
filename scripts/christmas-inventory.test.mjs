@@ -30,7 +30,7 @@ test('hours, blackout dates, season boundaries and all offered appointments hold
  const slots=seasonalSlots();assert.equal(new Set(slots.map(s=>s.id)).size,slots.length);
  for(const date of new Set(slots.map(s=>s.date))){
   const day=slots.filter(s=>s.date===date),dow=new Date(date+'T12:00:00Z').getUTCDay();
-  assert.equal(day[0].time,dow===0?'12:00':dow===6?'10:00':'09:00');assert.equal(day.at(-1).time,dow===0?'14:30':dow===6?'15:30':'16:30');
+  assert.equal(day[0].time,date==='2026-12-18'?'15:00':date>='2026-12-19'?'12:00':dow===0?'12:00':dow===6?'10:00':'09:00');assert.equal(day.at(-1).time,date>='2026-12-19'?'17:30':dow===0?'14:30':dow===6?'15:30':'16:30');
   const blocked=date<'2026-11-09'||['2026-12-10','2026-12-11','2026-12-12'].includes(date);
   assert.equal(day.filter(s=>s.available).length,blocked?0:day.length);
   for(const s of day)assert.equal(validSlot(s.date,s.time),!blocked);
@@ -50,10 +50,10 @@ test('30-minute appointments fit twice hourly while legacy bookings keep their p
  assert.equal(rows.find(s=>s.id==='2026-12-10_0900').published,false);
  assert.equal(mergeSeasonalInventory(rows,generated).length,rows.length);
  delete rows.find(s=>s.id===slot.id).reservation;recalculateReservationBlocks(rows);
- assert.equal(rows.find(s=>s.id==='2026-12-05_1130').published,true);
+ assert.equal(rows.find(s=>s.id==='2026-12-05_1130').published,false);
  const short=mergeSeasonalInventory([{...slot,reservation:reservation('new')}],generated);
  assert.equal(short.find(s=>s.id==='2026-12-05_1130').published,true);
- assert.equal(seasonalSlots().filter(s=>s.available).length,544);
+ assert.equal(seasonalSlots().filter(s=>s.available).length,538);
  for(const date of ['2026-11-09','2026-11-14','2026-11-15']){
   const times=seasonalSlots().filter(s=>s.date===date);assert.equal(times.length,date.endsWith('09')?16:date.endsWith('14')?12:6);
   assert.ok(times.every((s,i)=>i%2===0?s.time.endsWith(':00'):s.time.endsWith(':30')));

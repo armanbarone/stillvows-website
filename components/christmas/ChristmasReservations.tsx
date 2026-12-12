@@ -6,14 +6,15 @@ export default function ChristmasReservations({ data, loading, albums, busy, sel
   onSlot: (id: string) => void; onAlbums: (n: number) => void; onBook: () => void;
 }) {
   const capacity = data.capacity, quote = sessionQuote(albums);
+  const collectionSlots = 30;
   const selected = data.slots.find(s => s.id === selectedSlot && s.available);
   const soldOut = capacity?.remaining === 0;
   const open = !loading && data.mode !== "closed" && !!selected;
   return <div className="xm-reservation-panel">
     <div className="xm-reservation-count" role="status" aria-live="polite">
       {loading || !capacity ? <p>{data.mode === "closed" && !loading ? data.message || "Reservations are currently closed." : "Checking remaining sessions…"}</p> : <>
-        <strong>{capacity.remaining}<span> / {capacity.limit}</span></strong><p>one-hour sessions remaining</p>
-        <div className="xm-reservation-meter" aria-hidden="true"><span style={{ width: `${capacity.remaining / capacity.limit * 100}%` }} /></div>
+        <strong>{capacity.remaining}<span> / {collectionSlots}</span></strong><p>slots are now available</p>
+        <div className="xm-reservation-meter" aria-hidden="true"><span style={{ width: `${capacity.remaining / collectionSlots * 100}%` }} /></div>
       </>}
     </div>
     <p className="xm-reservation-inclusions">60 minutes · 3 Christmas sets · Santa · At least 10 edited photos</p>
